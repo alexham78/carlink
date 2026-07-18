@@ -53,6 +53,7 @@ class TripStore extends ChangeNotifier {
       'total_mi': _r(list.fold(0.0, (s, t) => s + t.distanceMi)),
       'total_hours': _r(list.fold(0.0, (s, t) => s + t.durationMin) / 60),
       'total_fuel_usd': _r(list.fold(0.0, (s, t) => s + t.fuelCostUsd)),
+      'avg_mpg': _r(_avg(list.map((t) => t.mpg).toList())),
       'trips': recent.map((t) => t.toSummary()).toList(),
     };
   }
@@ -204,7 +205,46 @@ class TripStore extends ChangeNotifier {
         'first_half_of_period': mid.$1,
         'second_half_of_period': mid.$2,
       },
+      'lapsed_routines': getLapsedRoutines()['lapsed'],
     };
+  }
+
+  /// Places the user used to visit on a rhythm that have gone quiet —
+  /// e.g. "you haven't driven to Mom & Dad's in 40 days; it used to be
+  /// most Sundays". Detection: ≥2 visits, and the time since the last
+  /// visit is at least 2× the typical gap between visits (and ≥14 days).
+  Map<String, dynamic> getLapsedRoutines() {
+    final byDest = <String, List<Trip>>{};
+    for (final t in _trips) {
+      if (t.destination != 'Home') {
+        byDest.putIfAbsent(t.destination, () => []).add(t);
+      }
+    }
+    final now = DateTime.now();
+    final lapsed = <Map<String, dynamic>>[];
+    for (final e in byDest.entries) {
+      final visits = e.value..sort((a, b) => a.startTime.compareTo(b.startTime));
+      if (visits.length < 2) continue;
+      final gaps = <double>[
+        for (var i = 1; i < visits.length; i++)
+          visits[i].startTime.difference(visits[i - 1].startTime).inHours / 24.0
+      ];
+      gaps.sort();
+      final typicalGap = gaps[gaps.length ~/ 2]; // median
+      final daysSince =
+          now.difference(visits.last.startTime).inHours / 24.0;
+      if (daysSince >= 14 && daysSince >= 2 * typicalGap) {
+        lapsed.add({
+          'place': e.key,
+          'days_since_last_visit': daysSince.round(),
+          'typical_gap_days': _r(typicalGap),
+          'visits_in_period': visits.length,
+        });
+      }
+    }
+    lapsed.sort((a, b) => (b['days_since_last_visit'] as int)
+        .compareTo(a['days_since_last_visit'] as int));
+    return {'lapsed': lapsed};
   }
 
   (int, int) _splitByMidpoint(List<Trip> list) {
@@ -294,6 +334,117 @@ class TripStore extends ChangeNotifier {
       'contains_pii': false,
       'raw_gps_included': false,
     };
+  }
+
+  bool _isLateAm(Trip t) =>
+      t.startTime.hour > 7 || (t.startTime.hour == 7 && t.startTime.minute >= 50);
+
+  int _minuteOfDay(Trip t) => t.startTime.hour * 60 + t.startTime.minute;
+
+  /// "The late tax": extra fuel spent on late-departure morning commutes vs
+  /// on-time ones, projected across ~21 workdays/month. Also returns how many
+  /// minutes later, on average, the late days actually leave.
+  Map<String, dynamic> getLateTax() {
+    final am = _trips.where((t) => t.tag == 'commute_am').toList();
+    final late = am.where(_isLateAm).toList();
+    final onTime = am.where((t) => !_isLateAm(t)).toList();
+    if (late.isEmpty || onTime.isEmpty) {
+      return {'monthly_usd': 0.0, 'late_count': late.length, 'computable': false};
+    }
+    final lateFuel = _avg(late.map((t) => t.fuelCostUsd).toList());
+    final onTimeFuel = _avg(onTime.map((t) => t.fuelCostUsd).toList());
+    final lateDep = _avg(late.map((t) => _minuteOfDay(t).toDouble()).toList());
+    final onTimeDep =
+        _avg(onTime.map((t) => _minuteOfDay(t).toDouble()).toList());
+    return {
+      'monthly_usd': _r((lateFuel - onTimeFuel) * 21),
+      'late_count': late.length,
+      'on_time_count': onTime.length,
+      'avg_fuel_late': _r(lateFuel),
+      'avg_fuel_on_time': _r(onTimeFuel),
+      'minutes_later': _r(lateDep - onTimeDep),
+      'computable': true,
+    };
+  }
+
+  /// Hard-braking "stress signature": how much harder you brake on the days you
+  /// leave late vs on time. Returns the ratio plus the two averages so the UI
+  /// can draw a mini bar chart.
+  Map<String, dynamic> getStressSignature() {
+    final am = _trips.where((t) => t.tag == 'commute_am').toList();
+    final late = am.where(_isLateAm).toList();
+    final onTime = am.where((t) => !_isLateAm(t)).toList();
+    final lateBrakes =
+        _avg(late.map((t) => t.hardBrakingEvents.toDouble()).toList());
+    final onTimeBrakes =
+        _avg(onTime.map((t) => t.hardBrakingEvents.toDouble()).toList());
+    return {
+      'brakes_when_late': _r(lateBrakes),
+      'brakes_when_on_time': _r(onTimeBrakes),
+      'ratio': _r(onTimeBrakes == 0 ? 0 : lateBrakes / onTimeBrakes),
+    };
+  }
+
+  /// Gym cadence: visits in the most recent 7 days vs the prior 7 days.
+  Map<String, dynamic> getGymStreak() {
+    final now = DateTime.now();
+    final gym = _trips.where((t) => t.destination == 'Gym').toList();
+    int between(DateTime a, DateTime b) =>
+        gym.where((t) => t.startTime.isAfter(a) && !t.startTime.isAfter(b)).length;
+    final recent = between(now.subtract(const Duration(days: 7)), now);
+    final prior = between(now.subtract(const Duration(days: 14)),
+        now.subtract(const Duration(days: 7)));
+    return {
+      'recent': recent,
+      'prior': prior,
+      'trend': recent > prior
+          ? 'up'
+          : recent < prior
+              ? 'down'
+              : 'steady',
+    };
+  }
+
+  /// A weekly routine: a destination whose visits overwhelmingly land on one
+  /// weekday (e.g. Kura Sushi on Fridays). Returns null if no place is at least
+  /// [minVisits] visits and [threshold] concentrated on a single weekday.
+  Map<String, dynamic>? getWeeklyRoutine(
+      {int minVisits = 4, double threshold = 0.8}) {
+    const names = [
+      'Mondays',
+      'Tuesdays',
+      'Wednesdays',
+      'Thursdays',
+      'Fridays',
+      'Saturdays',
+      'Sundays'
+    ];
+    final byDest = <String, List<Trip>>{};
+    for (final t in _trips) {
+      if (t.destination == 'Home' || t.destination == 'Office') continue;
+      byDest.putIfAbsent(t.destination, () => []).add(t);
+    }
+    Map<String, dynamic>? best;
+    for (final e in byDest.entries) {
+      if (e.value.length < minVisits) continue;
+      final byDay = <int, int>{};
+      for (final t in e.value) {
+        byDay[t.startTime.weekday] = (byDay[t.startTime.weekday] ?? 0) + 1;
+      }
+      final top = byDay.entries.reduce((a, b) => a.value >= b.value ? a : b);
+      final share = top.value / e.value.length;
+      if (share >= threshold) {
+        if (best == null || e.value.length > (best['count'] as int)) {
+          best = {
+            'place': e.key,
+            'weekday': names[top.key - 1],
+            'count': e.value.length,
+            'share': _r(share * 100),
+          };
+        }
+      }
+    }
+    return best;
   }
 
   double _avg(List<double> xs) =>

@@ -12,8 +12,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:carlink/services/gemma_agent.dart';
-import 'package:carlink/services/trip_store.dart';
+import 'package:odyssey/services/gemma_agent.dart';
+import 'package:odyssey/services/trip_store.dart';
 
 const bool live = bool.fromEnvironment('LIVE');
 

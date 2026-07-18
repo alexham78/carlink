@@ -52,6 +52,9 @@ PLACES = {
     "Kura Sushi":    {"address": "2700 Alton Pkwy, Irvine, CA"},
     "Gym":           {"address": "6400 Irvine Blvd, Irvine, CA 92620"},
     "Trader Joe's":  {"address": "6222 Irvine Blvd, Irvine, CA 92620"},
+    # STORY 6: the lapsed routine — regular Sunday visits that quietly stop
+    # partway through the window ("maybe call them?").
+    "Mom & Dad's":   {"address": "2043 E Chapman Ave, Orange, CA"},
 }
 
 UA = {"User-Agent": "carlink-hackathon-generator/1.0"}
@@ -159,6 +162,8 @@ ROUTES = {
     ("Gym", "Home"): osrm_routes(P["Gym"], P["Home"])[0],
     ("Home", "Trader Joe's"): osrm_routes(P["Home"], P["Trader Joe's"])[0],
     ("Trader Joe's", "Home"): osrm_routes(P["Trader Joe's"], P["Home"])[0],
+    ("Home", "Mom & Dad's"): osrm_routes(P["Home"], P["Mom & Dad's"])[0],
+    ("Mom & Dad's", "Home"): osrm_routes(P["Mom & Dad's"], P["Home"])[0],
 }
 for key, r in ROUTES.items():
     print(f"  {key}: {r['miles']:.1f} mi, {r['minutes']:.0f} min via {r['road']}")
@@ -291,6 +296,16 @@ while d <= END:
             make_trip(depart + timedelta(minutes=40), "Trader Joe's", "Home",
                       ROUTES[("Trader Joe's", "Home")], "surface streets",
                       22.5, tag="errand")
+        # STORY 6: Sunday visits to Mom & Dad's for the first ~55% of the
+        # window (roughly weekly), then they quietly stop.
+        if weekday == 6 and day_frac(d) < 0.55 and random.random() < 0.85:
+            depart = d.replace(hour=16, minute=random.randint(0, 30))
+            make_trip(depart, "Home", "Mom & Dad's",
+                      ROUTES[("Home", "Mom & Dad's")], "surface streets",
+                      26.0, tag="errand")
+            make_trip(depart + timedelta(minutes=95), "Mom & Dad's", "Home",
+                      ROUTES[("Mom & Dad's", "Home")], "surface streets",
+                      26.5, tag="errand")
     d += timedelta(days=1)
 
 TRIPS.sort(key=lambda t: t["start_time"])
@@ -334,3 +349,8 @@ mpg_first = avg([t["mpg"] for t in TRIPS[:40]])
 mpg_last = avg([t["mpg"] for t in TRIPS[-40:]])
 print(f"MPG first/last window: {mpg_first:.1f} -> {mpg_last:.1f} "
       f"({(mpg_last - mpg_first) / mpg_first * 100:+.1f}%)")
+mom = [t for t in TRIPS if t["destination"] == "Mom & Dad's"]
+if mom:
+    last_mom = datetime.fromisoformat(mom[-1]["start_time"])
+    print(f"Mom & Dad's: {len(mom)} visits, last {last_mom.date()} "
+          f"({(END - last_mom).days} days before demo day)")

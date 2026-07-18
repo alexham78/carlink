@@ -1,11 +1,11 @@
 {
-    "name": "carlink",
-    "short_name": "carlink",
+    "name": "Odyssey",
+    "short_name": "Odyssey",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "CarLink cross-platform app",
+    "description": "Odyssey cross-platform app",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

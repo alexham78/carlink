@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import '../models/trip.dart';
+import '../theme/app_tokens.dart';
 
 class TripDetailScreen extends StatelessWidget {
   final Trip trip;
@@ -18,46 +19,61 @@ class TripDetailScreen extends StatelessWidget {
             pts.map((p) => p.longitude).reduce((a, b) => a + b) / pts.length,
           );
     return Scaffold(
+      backgroundColor: AppTokens.surface,
       appBar: AppBar(
-          title: Text('${trip.origin} → ${trip.destination}'),
-          backgroundColor: const Color(0xFF0B1220)),
+        title: Text('${trip.origin} → ${trip.destination}',
+            style: AppTokens.sora(size: 17, weight: FontWeight.w700)),
+        backgroundColor: AppTokens.surface,
+        surfaceTintColor: Colors.transparent,
+      ),
       body: Column(children: [
         Expanded(
           flex: 3,
           child: FlutterMap(
-            options: MapOptions(initialCenter: center, initialZoom: 12.5),
+            options: MapOptions(
+                initialCenter: center,
+                initialZoom: 12.5,
+                initialCameraFit: pts.isEmpty
+                    ? null
+                    : CameraFit.bounds(
+                        bounds: LatLngBounds.fromPoints(pts),
+                        padding: const EdgeInsets.all(40))),
             children: [
               TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'dev.drivemind.app',
+                // Carto Dark Matter: real dark cartography (subtle color)
+                // instead of luminance-inverted OSM grey.
+                urlTemplate:
+                    'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+                userAgentPackageName: 'dev.odyssey.app',
               ),
               PolylineLayer(polylines: [
                 Polyline(
                     points: pts,
                     strokeWidth: 4,
-                    color: const Color(0xFF34D399)),
+                    color: AppTokens.primary),
               ]),
               MarkerLayer(markers: [
                 if (pts.isNotEmpty)
                   Marker(
                       point: pts.first,
                       child: const Icon(Icons.trip_origin,
-                          color: Colors.white, size: 20)),
+                          color: AppTokens.onSurface, size: 20)),
                 if (pts.isNotEmpty)
                   Marker(
                       point: pts.last,
                       child: const Icon(Icons.location_on,
-                          color: Colors.redAccent, size: 26)),
+                          color: AppTokens.primary, size: 26)),
               ]),
             ],
           ),
         ),
         Expanded(
           flex: 2,
-          child: ListView(padding: const EdgeInsets.all(16), children: [
+          child: ListView(padding: const EdgeInsets.all(18), children: [
             Text(DateFormat('EEEE, MMM d · h:mm a').format(trip.startTime),
-                style: TextStyle(color: Colors.grey[400])),
-            const SizedBox(height: 10),
+                style: AppTokens.manrope(
+                    size: 13, color: AppTokens.onSurfaceVariant)),
+            const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               _chip('${trip.distanceMi} mi'),
               _chip('${trip.durationMin} min'),
@@ -67,15 +83,14 @@ class TripDetailScreen extends StatelessWidget {
               _chip('${trip.hardBrakingEvents} hard brakes'),
               _chip('${trip.idleMin} min idle'),
             ]),
-            const SizedBox(height: 14),
-            const Text('OBD-II (simulated)',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
+            const SizedBox(height: 16),
+            Text('OBD-II (simulated)',
+                style: AppTokens.sora(size: 14, weight: FontWeight.w700)),
+            const SizedBox(height: 8),
             _obdRow('Avg RPM', '${trip.obd.avgRpm}'),
             _obdRow('Coolant warm-up', '${trip.obd.coolantWarmupS}s'),
             _obdRow('Battery', '${trip.obd.batteryV} V'),
-            _obdRow('Long-term fuel trim',
-                '${trip.obd.longTermFuelTrimPct}%'),
+            _obdRow('Long-term fuel trim', '${trip.obd.longTermFuelTrimPct}%'),
             _obdRow('Avg throttle', '${trip.obd.avgThrottlePct}%'),
           ]),
         ),
@@ -83,17 +98,24 @@ class TripDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _chip(String label) => Chip(
-        label: Text(label, style: const TextStyle(fontSize: 12)),
-        backgroundColor: const Color(0xFF111A2E),
-        side: BorderSide.none,
+  Widget _chip(String label) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+            color: AppTokens.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppTokens.rChip)),
+        child: Text(label,
+            style: AppTokens.manrope(size: 12, weight: FontWeight.w600)),
       );
 
   Widget _obdRow(String k, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
-          Expanded(child: Text(k, style: TextStyle(color: Colors.grey[400]))),
-          Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Expanded(
+              child: Text(k,
+                  style: AppTokens.manrope(
+                      size: 13, color: AppTokens.onSurfaceVariant))),
+          Text(v,
+              style: AppTokens.manrope(size: 13, weight: FontWeight.w700)),
         ]),
       );
 }

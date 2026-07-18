@@ -46,3 +46,6 @@ app.*.map.json
 
 # Private hackathon research/handoff — keep local only
 /research/
+
+# Kaggle writeup workspace - local only
+/kaggle/

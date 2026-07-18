@@ -1,4 +1,4 @@
-// Smoke tests for CarLink.
+// Smoke tests for Odyssey.
 //
 // TripStore.load() reads from rootBundle assets, which isn't available in a
 // plain unit test, so instead we construct a Trip from a JSON fixture and
@@ -7,7 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:carlink/models/trip.dart';
+import 'package:odyssey/models/trip.dart';
 
 void main() {
   const fixture = {

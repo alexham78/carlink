@@ -1,5 +1,5 @@
-name: carlink
-description: "CarLink cross-platform app"
+name: odyssey
+description: "Odyssey cross-platform app"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -35,13 +35,15 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
-  # CarLink app dependencies (merged from hackathon handoff)
+  # Odyssey app dependencies (merged from hackathon handoff)
   flutter_map: ^8.2.1
   latlong2: ^0.9.1
   fl_chart: ^1.0.0
   geolocator: ^14.0.0
   http: ^1.2.1
   intl: ^0.20.2
+  google_fonts: ^6.2.1
+  shared_preferences: ^2.5.5
 
 dev_dependencies:
   flutter_test:

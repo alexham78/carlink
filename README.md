@@ -1,6 +1,6 @@
-# carlink
+# Odyssey
 
-CarLink cross-platform app
+Odyssey cross-platform app
 
 ## Getting Started
 
