@@ -26,7 +26,7 @@ class _ChatScreenState extends State<ChatScreen> {
     'Gas prices are up — what should I change?',
     'Why is my fuel economy dropping?',
     "What's my cheapest route to work?",
-    'Which Costco do I visit most?',
+    'What are my regular weekly spots?',
     'How much time did I spend driving this week?',
     'Generate a road-safety report for the city',
     'Tell me about the trip I just recorded',

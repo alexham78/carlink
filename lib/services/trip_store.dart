@@ -171,8 +171,11 @@ class TripStore extends ChangeNotifier {
     ];
 
     // Running-late signature: departures after 7:50 vs before
-    final late = am.where((t) => t.startTime.minute >= 50).toList();
-    final early = am.where((t) => t.startTime.minute < 50).toList();
+    bool isLate(Trip t) =>
+        t.startTime.hour > 7 ||
+        (t.startTime.hour == 7 && t.startTime.minute >= 50);
+    final late = am.where(isLate).toList();
+    final early = am.where((t) => !isLate(t)).toList();
     final lateBrakes =
         _avg(late.map((t) => t.hardBrakingEvents.toDouble()).toList());
     final earlyBrakes =
@@ -219,15 +222,24 @@ class TripStore extends ChangeNotifier {
   Map<String, dynamic> getFuelContext() {
     const current = 5.12; // spiked from 4.65 baseline — the demo story
     const sixWeeksAgo = 4.65;
-    final am = compareRoutes(tag: 'commute_am')['routes'] as List;
-    Map<String, dynamic>? main, river;
+    // Compare the user's usual (most-driven) commute route against the most
+    // fuel-efficient alternative — derived from data, not hardcoded names.
+    final am = (compareRoutes(tag: 'commute_am')['routes'] as List)
+        .cast<Map<String, dynamic>>();
+    Map<String, dynamic>? usual, cheapest;
     for (final r in am) {
-      if ((r['route'] as String).contains('Main')) main = r;
-      if ((r['route'] as String).contains('River')) river = r;
+      if (usual == null || (r['trips'] as int) > (usual['trips'] as int)) {
+        usual = r;
+      }
+      if (cheapest == null ||
+          (r['avg_fuel_usd'] as double) < (cheapest['avg_fuel_usd'] as double)) {
+        cheapest = r;
+      }
     }
     double monthly(Map<String, dynamic>? r, double price) => r == null
         ? 0
         : _r((r['avg_fuel_usd'] as double) / fuelPrice * price * 21);
+    final savings = _r(monthly(usual, current) - monthly(cheapest, current));
     return {
       'local_avg_price_usd_gal': current,
       'six_weeks_ago': sixWeeksAgo,
@@ -239,10 +251,11 @@ class TripStore extends ChangeNotifier {
         'note': 'on the user\'s regular Saturday route'
       },
       'route_economics_at_current_price': {
-        'main_st_monthly_fuel_usd': monthly(main, current),
-        'river_rd_monthly_fuel_usd': monthly(river, current),
-        'monthly_savings_if_switching': _r(
-            monthly(main, current) - monthly(river, current)),
+        'usual_route': usual?['route'],
+        'usual_route_monthly_fuel_usd': monthly(usual, current),
+        'cheapest_route': cheapest?['route'],
+        'cheapest_route_monthly_fuel_usd': monthly(cheapest, current),
+        'monthly_savings_if_switching': savings,
         'note':
             'commute fuel cost assumes ~21 workdays/mo; savings grow as prices rise',
       },
@@ -251,11 +264,26 @@ class TripStore extends ChangeNotifier {
 
   /// The civic showpiece: aggregate, k-anonymous-style road segment summary.
   /// No trip IDs, no timestamps of individual trips, no endpoints.
-  Map<String, dynamic> exportAnonymizedSegment({String route = 'Main St (241 SB)'}) {
-    final list = _trips
+  Map<String, dynamic> exportAnonymizedSegment({String route = ''}) {
+    var list = _trips
         .where((t) => t.routeName == route && t.tag == 'commute_am')
         .toList();
-    if (list.isEmpty) return {'error': 'no data for segment'};
+    if (list.isEmpty) {
+      // Unknown/empty route: fall back to the user's highest-risk segment
+      // (most hard braking) so a generic "report for the city" always works.
+      final byRoute = <String, List<Trip>>{};
+      for (final t in _trips.where((t) => t.tag == 'commute_am')) {
+        byRoute.putIfAbsent(t.routeName, () => []).add(t);
+      }
+      if (byRoute.isEmpty) return {'error': 'no commute data recorded'};
+      final worst = byRoute.entries.reduce((a, b) =>
+          _avg(a.value.map((t) => t.hardBrakingEvents.toDouble()).toList()) >
+                  _avg(b.value.map((t) => t.hardBrakingEvents.toDouble()).toList())
+              ? a
+              : b);
+      route = worst.key;
+      list = worst.value;
+    }
     return {
       'road_segment': route,
       'time_window': '07:40-08:15 weekdays',
